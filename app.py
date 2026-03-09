@@ -5,9 +5,9 @@ import html
 from bs4 import BeautifulSoup
 from datetime import date
 
-st.title("Brookings 記事取得ツール")
+st.title("Web記事取得ツール")
 
-st.write("年月を指定して Brookings の記事一覧をExcelで取得できます")
+st.write("年月を指定して Web の記事一覧を Excel で取得できます")
 
 # 年月入力
 col1, col2 = st.columns(2)
@@ -46,6 +46,9 @@ if st.button("記事を取得"):
 
         r = requests.get(url, params=params)
 
+        if r.status_code == 400:
+            break
+        
         if r.status_code != 200:
             st.error(f"APIエラー: {r.status_code}")
             break
@@ -58,7 +61,10 @@ if st.button("記事を取得"):
         all_posts.extend(data)
         page += 1
 
-    st.success(f"{len(all_posts)}件の記事を取得しました")
+    if len(all_posts) > 0:
+        st.success(f"{len(all_posts)}件の記事を取得しました")
+    else:
+        st.error("記事がありませんでした")
 
     # Excel作成
     rows = []
@@ -74,7 +80,7 @@ if st.button("記事を取得"):
 
         rows.append(["", date_str, title, link])
 
-    df = pd.DataFrame(rows, columns=["", "日付", "タイトル", "URL"])
+    df = pd.DataFrame(rows, columns=["#", "日付", "レポートタイトル", "URL"])
 
     from io import BytesIO
 
