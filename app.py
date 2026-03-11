@@ -4,93 +4,121 @@ import pandas as pd
 import html
 from bs4 import BeautifulSoup
 from datetime import date
+from io import BytesIO
 
-st.title("Web記事取得ツール")
+# ------------------------
+# パスワード設定
+# ------------------------
+PASSWORD = st.secrets["password"] 
 
-st.write("年月を指定して Web の記事一覧を Excel で取得できます")
+if "authenticated" not in st.session_state:
+    st.session_state.authenticated = False
 
-# 年月入力
-col1, col2 = st.columns(2)
+# ------------------------
+# ログイン画面
+# ------------------------
+if not st.session_state.authenticated:
 
-with col1:
-    year = st.number_input("年", min_value=2000, max_value=2100, value=2026)
+    st.title("ログイン")
 
-with col2:
-    month = st.number_input("月", min_value=1, max_value=12, value=1)
+    password_input = st.text_input("パスワードを入力してください", type="password")
 
-# ボタン
-if st.button("記事を取得"):
+    if st.button("ログイン"):
+        if password_input == PASSWORD:
+            st.session_state.authenticated = True
+            st.rerun()
+        else:
+            st.error("パスワードが違います")
 
-    st.write("取得中です...")
+# ------------------------
+# ログイン後の画面
+# ------------------------
+else:
 
-    # 月の開始日と終了日を作る
-    start_date = date(int(year), int(month), 1)
+    st.title("Web記事取得ツール")
 
-    if month == 12:
-        end_date = date(int(year)+1, 1, 1)
-    else:
-        end_date = date(int(year), int(month)+1, 1)
+    st.write("年月を指定して Web の記事一覧を Excel で取得できます")
 
-    url = "https://www.brookings.edu/wp-json/wp/v2/article"
+    # 年月入力
+    col1, col2 = st.columns(2)
 
-    page = 1
-    all_posts = []
+    with col1:
+        year = st.number_input("年", min_value=2000, max_value=2100, value=2026)
 
-    while True:
-        params = {
-            "after": start_date.isoformat()+"T00:00:00",
-            "before": end_date.isoformat()+"T00:00:00",
-            "per_page": 100,
-            "page": page
-        }
+    with col2:
+        month = st.number_input("月", min_value=1, max_value=12, value=1)
 
-        r = requests.get(url, params=params)
+    # ボタン
+    if st.button("記事を取得"):
 
-        if r.status_code == 400:
-            break
-        
-        if r.status_code != 200:
-            st.error(f"APIエラー: {r.status_code}")
-            break
+        st.write("取得中です...")
 
-        data = r.json()
+        # 月の開始日と終了日を作る
+        start_date = date(int(year), int(month), 1)
 
-        if not data:
-            break
+        if month == 12:
+            end_date = date(int(year)+1, 1, 1)
+        else:
+            end_date = date(int(year), int(month)+1, 1)
 
-        all_posts.extend(data)
-        page += 1
+        url = "https://www.brookings.edu/wp-json/wp/v2/article"
 
-    if len(all_posts) > 0:
-        st.success(f"{len(all_posts)}件の記事を取得しました")
-    else:
-        st.error("記事がありませんでした")
+        page = 1
+        all_posts = []
 
-    # Excel作成
-    rows = []
+        while True:
+            params = {
+                "after": start_date.isoformat()+"T00:00:00",
+                "before": end_date.isoformat()+"T00:00:00",
+                "per_page": 100,
+                "page": page
+            }
 
-    for post in all_posts:
-        title = BeautifulSoup(
-            html.unescape(post["title"]["rendered"]),
-            "lxml"
-        ).get_text()
+            r = requests.get(url, params=params)
 
-        date_str = post["date"][:10]
-        link = post["link"]
+            if r.status_code == 400:
+                break
+            
+            if r.status_code != 200:
+                st.error(f"APIエラー: {r.status_code}")
+                break
 
-        rows.append(["", date_str, title, link])
+            data = r.json()
 
-    df = pd.DataFrame(rows, columns=["#", "日付", "レポートタイトル", "URL"])
+            if not data:
+                break
 
-    from io import BytesIO
+            all_posts.extend(data)
+            page += 1
 
-    output = BytesIO()
-    df.to_excel(output, index=False, engine="openpyxl")
-    excel_data = output.getvalue()
+        if len(all_posts) > 0:
+            st.success(f"{len(all_posts)}件の記事を取得しました")
+        else:
+            st.error("記事がありませんでした")
 
-    st.download_button(
-        label="Excelダウンロード",
-        data=excel_data,
-        file_name=f"brookings_{year}_{month}.xlsx",
-        mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    )
+        # Excel作成
+        rows = []
+
+        for post in all_posts:
+            title = BeautifulSoup(
+                html.unescape(post["title"]["rendered"]),
+                "lxml"
+            ).get_text()
+
+            date_str = post["date"][:10]
+            link = post["link"]
+
+            rows.append(["", date_str, title, link])
+
+        df = pd.DataFrame(rows, columns=["#", "日付", "レポートタイトル", "URL"])
+
+        output = BytesIO()
+        df.to_excel(output, index=False, engine="openpyxl")
+        excel_data = output.getvalue()
+
+        st.download_button(
+            label="Excelダウンロード",
+            data=excel_data,
+            file_name=f"brookings_{year}_{month}.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
